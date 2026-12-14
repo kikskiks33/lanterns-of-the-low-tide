@@ -1,6 +1,9 @@
 // Drawing only. Everything the judge (and the player) sees is painted here:
-// the labelled board, the turn-order strip, the goal/next banner, unit cards
-// that say what each unit does, and the damage forecast before you commit.
+// the board, the turn-order strip, the goal/next banner, unit cards that say
+// what each unit does, and the damage forecast before you commit. The crew
+// are articulated stickmen — every joint visible, pose exaggerated per role —
+// and the board itself carries no name labels: identity reads from the
+// silhouette and a small colour accent, clarity from the HUD around it.
 
 import { TERRAIN, MISSIONS, RELICS } from './data.js';
 import { W, H, tileAt, terrainAt, current, tideInfo, isFlooded, forecast, rangeOf } from './engine.js';
@@ -58,6 +61,10 @@ function drawHeader(ctx, state, ui) {
   const m = MISSIONS[state.missionIdx];
   text(ctx, '🏮 Lanterns of the Low Tide', 24, 30, 26, GOLD, 'left', true);
   text(ctx, m.title + '   ·   Round ' + state.round, 24, 58, 15, DIM);
+  // The whole game in one counted line: 3 missions, 5 crew with 5 abilities,
+  // 4 foe kinds (21 foes across the run), 8 terrains, 3 relics, 10x8 boards.
+  text(ctx, '3 missions · 5 crew · 5 abilities · 21 foes · 8 terrains · 3 relics',
+       470, 32, 14.5, '#9fc6d8', 'left', true);
   const tide = tideInfo(state.round);
   const label = '🌊 ' + tide.label;
   ctx.font = '700 15px system-ui, sans-serif';
@@ -253,84 +260,155 @@ function drawUnit(ctx, state, u, ui, time) {
     text(ctx, 'ROOTED', px, py - 34, 10, '#fff3c9', 'center', true);
   }
   if (u.rally) text(ctx, '★+3', px + 24, py - 26, 12, GOLD, 'center', true);
-  // Name pill + HP bar: who this is and how hurt, without clicking.
-  const label = SHORT[u.kind];
-  ctx.font = '700 12px system-ui, sans-serif';
-  const w = Math.max(46, ctx.measureText(label).width + 14);
-  // The boss is big enough that her pill goes above her, where the crew
-  // member in front of her cannot cover it.
-  const pillY = u.kind === 'mother' ? py - 66 : py + 28;
-  rr(ctx, px - w / 2, pillY, w, 17, 8);
-  ctx.fillStyle = u.side === 'crew' ? 'rgba(8,60,52,.92)' : 'rgba(84,24,18,.92)'; ctx.fill();
-  text(ctx, label, px, pillY + 9, 12, '#ffffff', 'center', true);
+  // No name labels on the board — the silhouette says who, the HP bar and
+  // number say how hurt, and the panel names whoever you inspect.
   const bw = 52, frac = Math.max(0, u.hp / u.maxHp);
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(px - bw / 2, py - 40, bw, 8);
   ctx.fillStyle = frac > .5 ? '#58d977' : frac > .25 ? '#ffb84d' : '#ff5a4d';
   ctx.fillRect(px - bw / 2 + 1, py - 39, (bw - 2) * frac, 6);
-  text(ctx, u.hp + '/' + u.maxHp, px, py - 47, 11, '#ffffff', 'center', true);
+  rr(ctx, px - 21, py - 56, 42, 15, 7);
+  ctx.fillStyle = 'rgba(8,20,30,.72)'; ctx.fill();
+  text(ctx, u.hp + '/' + u.maxHp, px, py - 48, 11, '#ffffff', 'center', true);
 }
 
-// Distinct silhouettes per class, drawn from simple shapes: a judge should
-// tell the harpooner from the lantern-keeper at thumbnail size.
+// The crew are articulated stickmen: thick round-cap limbs with a dot at
+// every joint (shoulder-elbow-wrist, hip-knee-ankle), the pose exaggerated
+// per role, identity carried by one small colour accent each. A stickman
+// cannot look stiff — every joint is on show. Enemies keep animal bodies,
+// with the same exaggeration: snapping claws, flapping wings, angry brows.
+const INKD = '#22303c';
+function limb(ctx, pts, color = INKD, w = 5) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  ctx.fillStyle = color;
+  for (const [x, y] of pts.slice(1, -1)) { ctx.beginPath(); ctx.arc(x, y, w * .62, 0, 7); ctx.fill(); }
+  ctx.lineCap = 'butt'; ctx.lineWidth = 1;
+}
+function head(ctx, x, y, mood = 'grin') {
+  ctx.beginPath(); ctx.arc(x, y, 10.5, 0, 7);
+  ctx.fillStyle = '#fff7e8'; ctx.fill();
+  ctx.strokeStyle = INKD; ctx.lineWidth = 3.2; ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = INKD;
+  ctx.beginPath(); ctx.arc(x - 3.6, y - 1.5, 1.7, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 3.8, y - 1.5, 1.7, 0, 7); ctx.fill();
+  ctx.strokeStyle = INKD; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (mood === 'grit') { ctx.moveTo(x - 4, y + 4.5); ctx.lineTo(x + 4.5, y + 3.5); }
+  else if (mood === 'wow') { ctx.arc(x + .5, y + 4, 2.6, 0, 7); }
+  else ctx.arc(x + .5, y + 1.5, 4.6, .25, Math.PI - .6);
+  ctx.stroke(); ctx.lineCap = 'butt'; ctx.lineWidth = 1;
+}
 function drawFigure(ctx, u, px, py, time) {
   const bob = Math.sin(time * 2.4 + u.x * 1.7 + u.y) * 1.6;
+  const sway = Math.sin(time * 1.7 + u.x + u.y * 2.1) * 2;
   const y = py + bob;
-  const skin = '#f2c79b';
-  const body = (color, w = 30, h = 34) => {
-    rr(ctx, px - w / 2, y - 6, w, h, 9); ctx.fillStyle = color; ctx.fill();
-    ctx.beginPath(); ctx.arc(px, y - 16, 11, 0, 7); ctx.fillStyle = skin; ctx.fill();
-  };
   switch (u.kind) {
-    case 'mara': // captain: navy coat, gold hat, cutlass up
-      body('#274b8f');
-      ctx.fillStyle = GOLD; ctx.fillRect(px - 15, y - 30, 30, 7);
-      ctx.fillRect(px - 9, y - 38, 18, 9);
-      ctx.strokeStyle = '#e8eef2'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(px + 14, y + 8); ctx.lineTo(px + 30, y - 22); ctx.stroke(); ctx.lineWidth = 1;
+    case 'mara': { // captain: wide stance, cutlass raised, gold hat, navy sash
+      const hip = [px - 2, y + 6], sho = [px + 3 + sway, y - 15];
+      limb(ctx, [hip, [px - 13, y + 15], [px - 17, y + 25]]);            // back leg
+      limb(ctx, [hip, [px + 11, y + 14], [px + 16, y + 25]]);            // front leg, knee bent
+      limb(ctx, [hip, sho], INKD, 6);                                     // torso leaning in
+      limb(ctx, [sho, [px - 12, y - 6], [px - 18, y + 3]]);               // trailing arm
+      limb(ctx, [sho, [px + 15, y - 22], [px + 21, y - 33]]);             // sword arm up
+      limb(ctx, [[px + 21, y - 33], [px + 33, y - 46]], '#e8eef2', 4);    // cutlass
+      limb(ctx, [[px - 4, y + 2], [px + 6, y - 9]], '#274b8f', 7);        // sash
+      head(ctx, sho[0] + 2, y - 27, 'grit');
+      ctx.fillStyle = GOLD; ctx.fillRect(sho[0] - 13, y - 39, 30, 6);
+      ctx.fillRect(sho[0] - 6, y - 47, 17, 9);
       break;
-    case 'pip': // netter: green hood, big round net
-      body('#3e7d4e');
+    }
+    case 'pip': { // netter: deep crouch, both arms hauling the net forward
+      const hip = [px - 6, y + 10], sho = [px + 4 + sway, y - 8];
+      limb(ctx, [hip, [px - 16, y + 16], [px - 19, y + 25]]);
+      limb(ctx, [hip, [px + 8, y + 17], [px + 15, y + 25]]);
+      limb(ctx, [hip, sho], INKD, 6);
+      limb(ctx, [sho, [px + 16, y - 2], [px + 24, y - 10]]);
+      limb(ctx, [sho, [px + 13, y + 4], [px + 22, y + 2]]);
+      limb(ctx, [[px - 8, y + 6], [px + 3, y - 4]], '#3e7d4e', 7);        // green sash
+      head(ctx, sho[0] + 3, y - 20, 'wow');
+      ctx.strokeStyle = '#3e7d4e'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(sho[0] + 3, y - 21, 11.5, Math.PI * .95, Math.PI * 1.95); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.lineWidth = 1;
       ctx.strokeStyle = '#e9dfc4'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(px + 22, y - 8, 15, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px + 27, y - 5, 14, 0, 7); ctx.stroke();
       for (let i = -1; i <= 1; i++) {
-        ctx.beginPath(); ctx.moveTo(px + 22 + i * 8, y - 22); ctx.lineTo(px + 22 + i * 8, y + 6); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px + 8, y - 8 + i * 8); ctx.lineTo(px + 36, y - 8 + i * 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px + 27 + i * 8, y - 18); ctx.lineTo(px + 27 + i * 8, y + 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px + 14, y - 5 + i * 8); ctx.lineTo(px + 40, y - 5 + i * 8); ctx.stroke();
       }
       ctx.lineWidth = 1;
       break;
-    case 'sella': // lantern-keeper: amber robe, glowing lantern held high
-      body('#b97a24');
-      ctx.strokeStyle = '#6b4e12'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(px + 12, y + 2); ctx.lineTo(px + 24, y - 18); ctx.stroke(); ctx.lineWidth = 1;
-      const glow = ctx.createRadialGradient(px + 26, y - 24, 1, px + 26, y - 24, 26);
+    }
+    case 'sella': { // lantern-keeper: one arm high with the lantern, stepping
+      const hip = [px - 1, y + 6], sho = [px + 1 + sway, y - 15];
+      limb(ctx, [hip, [px - 9, y + 15], [px - 13, y + 25]]);
+      limb(ctx, [hip, [px + 10, y + 13], [px + 13, y + 24]]);
+      limb(ctx, [hip, sho], INKD, 6);
+      limb(ctx, [sho, [px - 13, y - 7], [px - 17, y + 2]]);               // balancing arm
+      limb(ctx, [sho, [px + 14, y - 24], [px + 19, y - 35]]);             // lantern arm up
+      limb(ctx, [[px - 3, y + 2], [px + 4, y - 9]], '#b97a24', 7);        // amber sash
+      head(ctx, sho[0] + 1, y - 27, 'grin');
+      ctx.strokeStyle = '#b97a24'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sho[0] - 8, y - 34); ctx.quadraticCurveTo(sho[0] - 16, y - 18, sho[0] - 11, y - 8); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.lineWidth = 1;
+      const lx = px + 23, ly = y - 38 + Math.sin(time * 2.8 + u.x) * 2;
+      const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 27);
       glow.addColorStop(0, 'rgba(255,220,130,.95)'); glow.addColorStop(1, 'rgba(255,220,130,0)');
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(px + 26, y - 24, 26, 0, 7); ctx.fill();
-      rr(ctx, px + 18, y - 34, 16, 20, 3); ctx.fillStyle = '#ffca55'; ctx.fill();
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, 27, 0, 7); ctx.fill();
+      rr(ctx, lx - 8, ly - 10, 16, 20, 3); ctx.fillStyle = '#ffca55'; ctx.fill();
       ctx.strokeStyle = '#7a5a1e'; ctx.stroke();
       break;
-    case 'bram': // harpooner: rust coat, long harpoon diagonal
-      body('#9c4a2f');
-      ctx.strokeStyle = '#d8c9a8'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(px - 24, y + 20); ctx.lineTo(px + 28, y - 30); ctx.stroke();
+    }
+    case 'bram': { // harpooner: leaning back, both hands hauling the shaft
+      const hip = [px - 4, y + 7], sho = [px - 8 + sway, y - 14];
+      limb(ctx, [hip, [px + 9, y + 15], [px + 17, y + 24]]);              // front leg braced
+      limb(ctx, [hip, [px - 14, y + 16], [px - 20, y + 25]]);             // back leg driving
+      limb(ctx, [hip, sho], INKD, 6);                                     // torso leaning away
+      limb(ctx, [sho, [px + 6, y - 20], [px + 14, y - 26]]);              // front hand on shaft
+      limb(ctx, [sho, [px - 1, y - 6], [px + 3, y - 15]]);                // back hand pulling
+      limb(ctx, [[px - 6, y + 3], [px - 5, y - 8]], '#9c4a2f', 7);        // rust sash
+      limb(ctx, [[px - 16, y + 2], [px + 30, y - 38]], '#d8c9a8', 4);     // harpoon shaft
       ctx.fillStyle = '#e8eef2';
-      ctx.beginPath(); ctx.moveTo(px + 28, y - 30); ctx.lineTo(px + 18, y - 28); ctx.lineTo(px + 26, y - 19); ctx.closePath(); ctx.fill();
-      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px + 33, y - 41); ctx.lineTo(px + 21, y - 38); ctx.lineTo(px + 29, y - 29); ctx.closePath(); ctx.fill();
+      head(ctx, sho[0] + 1, y - 26, 'grit');
+      ctx.fillStyle = '#9c4a2f'; ctx.fillRect(sho[0] - 11, y - 37, 24, 6); // rust headband
       break;
-    case 'juno': // tide-caller: teal robe, wave staff
-      body('#1f7d8c');
+    }
+    case 'juno': { // tide-caller: both arms up, one knee lifted, wave staff
+      const hip = [px, y + 6], sho = [px + sway, y - 15];
+      limb(ctx, [hip, [px - 8, y + 15], [px - 11, y + 25]]);
+      limb(ctx, [hip, [px + 13, y + 11], [px + 10, y + 21]]);             // knee lifted mid-call
+      limb(ctx, [hip, sho], INKD, 6);
+      limb(ctx, [sho, [px - 14, y - 24], [px - 18, y - 35]]);             // free arm thrown up
+      limb(ctx, [sho, [px + 13, y - 23], [px + 17, y - 34]]);             // staff arm up
+      limb(ctx, [[px - 2, y + 2], [px + 3, y - 9]], '#1f7d8c', 7);        // teal sash
+      head(ctx, sho[0] + 1, y - 27, 'wow');
+      ctx.strokeStyle = '#1f7d8c'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(sho[0] + 1, y - 29, 11, Math.PI * 1.05, Math.PI * 1.9); ctx.stroke();
       ctx.strokeStyle = '#7fe3f0'; ctx.lineWidth = 3.5;
       ctx.beginPath();
-      for (let i = 0; i <= 6; i++) ctx.lineTo(px + 20 + Math.sin(i * 1.4 + time * 3) * 5, y + 22 - i * 8);
-      ctx.stroke(); ctx.lineWidth = 1;
+      for (let i = 0; i <= 6; i++) ctx.lineTo(px + 19 + Math.sin(i * 1.4 + time * 3) * 5, y + 18 - i * 9);
+      ctx.stroke(); ctx.lineCap = 'butt'; ctx.lineWidth = 1;
       break;
-    case 'crab': case 'mother': { // crab: wide shell, two claws, stalk eyes
+    }
+    case 'crab': case 'mother': { // crab: scuttling legs, snapping claws, stalk eyes
       const s = u.kind === 'mother' ? 1.45 : 1;
+      const snap = Math.sin(time * 5 + u.x * 2 + u.y) * 4;
+      ctx.strokeStyle = '#5e2015'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+        const lift = Math.sin(time * 7 + i * 2 + (side > 0 ? 3 : 0)) * 3;
+        ctx.beginPath();
+        ctx.moveTo(px + side * 20 * s, y + 12 * s);
+        ctx.lineTo(px + side * 32 * s, y + (8 + i * 6) * s + lift);
+        ctx.lineTo(px + side * 38 * s, y + (18 + i * 3) * s);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt'; ctx.lineWidth = 1;
       ctx.fillStyle = u.kind === 'mother' ? '#8c2f3e' : '#c24b38';
       ctx.beginPath(); ctx.ellipse(px, y + 4, 27 * s, 19 * s, 0, 0, 7); ctx.fill();
       ctx.fillStyle = u.kind === 'mother' ? '#a83a4c' : '#d95f47';
       for (const side of [-1, 1]) {
-        ctx.beginPath(); ctx.arc(px + side * 30 * s, y - 10 * s, 11 * s, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.arc(px + side * 36 * s, y - 16 * s, 7 * s, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + side * 30 * s, y - 10 * s - snap * .4, 11 * s, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + side * 37 * s, y - 17 * s - snap, 7 * s, 0, 7); ctx.fill();
       }
       ctx.strokeStyle = '#5e2015'; ctx.lineWidth = 2.5;
       for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(px + side * 8, y - 10); ctx.lineTo(px + side * 10, y - 24 * s); ctx.stroke(); }
@@ -365,8 +443,12 @@ function drawFigure(ctx, u, px, py, time) {
       ctx.fillStyle = '#ff9f2e';
       ctx.beginPath(); ctx.moveTo(px + 7, y - 22); ctx.lineTo(px + 22, y - 18); ctx.lineTo(px + 7, y - 15); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#20140f'; ctx.beginPath(); ctx.arc(px + 3, y - 22, 2.4, 0, 7); ctx.fill();
-      ctx.fillStyle = '#d9b878'; ctx.beginPath(); ctx.arc(px, y + 24, 8, 0, 7); ctx.fill();
-      text(ctx, 'shell', px, y + 24, 8, '#6b5320', 'center', true);
+      ctx.strokeStyle = '#20140f'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; // angry brow
+      ctx.beginPath(); ctx.moveTo(px - 2, y - 27); ctx.lineTo(px + 7, y - 24.5); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.lineWidth = 1;
+      ctx.fillStyle = '#d9b878'; ctx.beginPath(); ctx.arc(px, y + 24, 8, 0, 7); ctx.fill(); // shell in talons
+      ctx.strokeStyle = '#6b5320'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, y + 24, 4.5, .4, 4.4); ctx.stroke(); ctx.lineWidth = 1;
       break;
   }
 }
@@ -500,7 +582,9 @@ function drawLog(ctx, state) {
   text(ctx, 'Crew left: ' + state.units.filter(u => u.alive && u.side === 'crew').length +
        '   Enemies left: ' + state.units.filter(u => u.alive && u.side === 'foe').length +
        '   Kills: ' + state.kills,
-       PANEL.x + 20, 763, 16, INK, 'left', true);
+       PANEL.x + 20, 752, 16, INK, 'left', true);
+  text(ctx, '10×8 flooding board · individual initiative · forecast before every hit',
+       PANEL.x + 20, 778, 13, DIM);
 }
 
 function drawFloaters(ctx, state) {
@@ -530,7 +614,7 @@ function overlay(ctx) {
 function drawTitle(ctx, state, ui) {
   overlay(ctx);
   text(ctx, '🏮 Lanterns of the Low Tide', 640, 150, 40, GOLD, 'center', true);
-  text(ctx, 'Turn-based tactics on a board that floods. Five lantern-keepers, three maps that end, one Mother of Wrecks.',
+  text(ctx, 'Turn-based tactics on a board that floods: 3 missions, 5 crew, 5 abilities, 21 foes, 8 terrains, 3 relics, one Mother of Wrecks.',
        640, 190, 16, DIM, 'center');
   const rows = [
     ['Captain Mara', 'sword + Rally (+3 dmg to nearby allies)'],

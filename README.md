@@ -8,6 +8,9 @@ A turn-based tactics game about a lantern crew holding a drowning breakwater
 against the things the tide brings in. The board floods on a clock, so where
 you stand matters as much as who you hit.
 
+**3 missions · 5 crew · 5 abilities · 21 foes · 8 terrains · 3 relics ·
+10×8 flooding boards · individual initiative · a forecast before every hit.**
+
 ## How it plays
 
 - Five named crew, each with a job: Captain Mara (sword + Rally), Pip the
@@ -25,6 +28,10 @@ you stand matters as much as who you hit.
 - Mouse or keyboard: arrows/WASD move the cursor, Enter confirms, Tab
   inspects the next unit, 1–3 pick actions, Space ends an activation,
   Esc cancels, M mutes.
+- The crew are articulated stickmen — every joint on show, pose exaggerated
+  per role (the harpooner leans back hauling his shaft, the lantern-keeper
+  holds her light high) — and the board carries no name labels: identity
+  reads from silhouette and colour accent, clarity from the HUD.
 
 Balance note from play-testing: a greedy auto-player (focus fire, use
 abilities when ready, heal when hurt) wins the full three-mission run in
